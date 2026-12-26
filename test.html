@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>彌敦道夜騎試玩</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css">
+<script>window.CESIUM_BASE_URL="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/";</script>
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<style>
+html,body,#map{margin:0;height:100%;overflow:hidden;background:#101c2c;color:#fff;font:16px/1.5 "PingFang HK","Microsoft JhengHei",sans-serif}
+#map.night canvas{filter:brightness(.5) saturate(1.3) hue-rotate(-8deg) contrast(1.15)}
+.panel{position:fixed;z-index:5;background:#101c2ce6;padding:10px 14px;border-radius:8px}
+#start{left:50%;top:50%;transform:translate(-50%,-50%);width:min(85vw,360px)}
+#start input{width:100%;box-sizing:border-box;margin:8px 0}
+#bar{left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));display:none;text-align:center}
+button,input,select{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid #f2b63c;background:#fff;color:#101c2c}
+#status{font-size:13px}
+#credit{right:8px;top:8px;font-size:12px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel" id="start">
+  <b>彌敦道夜騎（尖沙咀向北）</b>
+  <input id="key" type="password" value="172a4bf1e61e455bbd103c4e6db28840" placeholder="貼上你嘅地政署 API key">
+  <button id="go">開始</button>
+  <div id="msg"></div>
+</div>
+<div class="panel" id="bar">
+  <button id="play">開車</button>
+  <button data-a="slow">減速</button><button data-a="fast">加速</button>
+  <button data-a="ll">望左</button><button data-a="lr">望右</button>
+  <button data-a="left">左移</button><button data-a="right">右移</button>
+  <button data-a="up">升高</button><button data-a="down">降低</button>
+  <button data-a="night">日／夜</button>
+  <select id="q"><option value="16">流暢</option><option value="6" selected>清晰</option><option value="2">最細緻（慢）</option></select>
+  <div id="status"></div>
+</div>
+<div class="panel" id="credit">3D 地圖 © 香港特區政府地政總署 (3d.map.gov.hk)</div>
+<script>
+const $=id=>document.getElementById(id);
+// 大約路線 [經度, 緯度]，可以自行修改
+const route=[[114.1722,22.2953],[114.1722,22.2980],[114.1720,22.3010],[114.1718,22.3043],[114.1716,22.3065],[114.1711,22.3095],[114.1707,22.3129]];
+const pts=route.map(p=>Cesium.Cartographic.fromDegrees(p[0],p[1]));
+const segs=pts.slice(1).map((b,i)=>new Cesium.EllipsoidGeodesic(pts[i],b));
+const total=segs.reduce((s,g)=>s+g.surfaceDistance,0);
+let viewer,tiles,dist=0,speed=8,playing=false,look=0,side=0,lift=0,ground=3,last=0,tick=0;
+
+function at(d){
+  let i=0;
+  while(i<segs.length-1&&d>segs[i].surfaceDistance){d-=segs[i].surfaceDistance;i++;}
+  const g=segs[i];
+  return {c:g.interpolateUsingSurfaceDistance(Math.min(d,g.surfaceDistance)),h:g.startHeading};
+}
+function frame(t){
+  const dt=Math.min((t-last)/1000||0,.1);last=t;
+  if(playing)dist=(dist+speed*dt)%total;
+  const {c,h}=at(dist);
+  // 左右偏移（米）
+  const lat=c.latitude-Math.sin(h)*side/6378137;
+  const lon=c.longitude+Math.cos(h)*side/(6378137*Math.cos(c.latitude));
+  // 間中量度地面高度，取附近最低點，避開車頂同樹
+  if(tick++%20===0&&viewer.scene.sampleHeightSupported){
+    const hs=[-4,0,4].map(m=>viewer.scene.sampleHeight(new Cesium.Cartographic(lon+m/5900000,lat))).filter(v=>v!==undefined&&v<60);
+    if(hs.length)ground+=(Math.min(...hs)-ground)*.4;
+  }
+  viewer.camera.setView({
+    destination:Cesium.Cartesian3.fromRadians(lon,lat,ground+2.2+lift),
+    orientation:{heading:h+look,pitch:0.04,roll:0}
+  });
+  $("status").textContent=`時速 ${Math.round(speed*3.6)} 公里，已行 ${Math.round(dist)} / ${Math.round(total)} 米`;
+  requestAnimationFrame(frame);
+}
+$("go").onclick=async()=>{
+  const key=$("key").value.trim();
+  if(!key){$("msg").textContent="請先貼上 API key";return;}
+  $("go").disabled=true;$("msg").textContent="載入緊…";
+  try{
+    viewer=viewer||new Cesium.Viewer("map",{baseLayer:false,baseLayerPicker:false,geocoder:false,animation:false,timeline:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,fullscreenButton:false,infoBox:false,selectionIndicator:false});
+    viewer.scene.globe.show=false;
+    viewer.scene.screenSpaceCameraController.enableInputs=false;
+    tiles=await Cesium.Cesium3DTileset.fromUrl(new Cesium.Resource({
+      url:"https://data.map.gov.hk/api/3d-data/3dtiles/f2/tileset.json",
+      queryParameters:{key}
+    }),{maximumScreenSpaceError:6});
+    viewer.scene.primitives.add(tiles);
+    viewer.camera.frustum.fov=Cesium.Math.toRadians(75);
+    $("start").style.display="none";$("bar").style.display="block";
+    requestAnimationFrame(frame);
+  }catch(e){
+    $("go").disabled=false;
+    $("msg").textContent="載入唔到，請檢查 key 同網絡。"+(e.message||e.statusCode||"");
+  }
+};
+$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"停車":"開車";};
+const acts={slow:()=>speed=Math.max(2,speed-3),fast:()=>speed=Math.min(35,speed+3),
+  ll:()=>look-=Math.PI/8,lr:()=>look+=Math.PI/8,left:()=>side-=2,right:()=>side+=2,
+  up:()=>lift+=1,down:()=>lift-=1,night:()=>$("map").classList.toggle("night")};
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>acts[b.dataset.a]());
+$("q").onchange=e=>tiles.maximumScreenSpaceError=+e.target.value;
+</script>
+</body>
+</html>
