@@ -120,7 +120,7 @@ function build(){
  ['asn','ah1','ah2','vsn','ch','cm','cs'].forEach(k=>{const g=R[k],w=document.createElementNS('http://www.w3.org/2000/svg','g');w.setAttribute('filter','url(#ns)');g.parentNode.insertBefore(w,g);w.appendChild(g)});
 }
 
-const G={},VER="v1.1";
+const G={},VER="v1.2";
 function buildG(){
  const T=(x,y,t,z,c='#fff',a='middle',id='')=>`<text ${id?`id="${id}" `:''}x="${x}" y="${y}" font-size="${z}" fill="${c}" text-anchor="${a}" dominant-baseline="central" font-family="Menlo,Consolas,monospace" font-weight="700">${t}</text>`;
  let h='<defs><linearGradient id="gsk" gradientUnits="userSpaceOnUse" x1="0" y1="-900" x2="0" y2="0"><stop offset="0" stop-color="#0a4cb0"/><stop offset="1" stop-color="#3b9fe9"/></linearGradient><linearGradient id="ggd" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="900"><stop offset="0" stop-color="#8f5d2c"/><stop offset="1" stop-color="#3a220d"/></linearGradient><clipPath id="gcs"><rect x="-520" y="-190" width="120" height="380"/></clipPath><clipPath id="gca"><rect x="400" y="-190" width="120" height="380"/></clipPath></defs>';
@@ -147,7 +147,7 @@ function buildG(){
  const dev='<defs><linearGradient id="gpl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2e31"/><stop offset="1" stop-color="#111213"/></linearGradient><radialGradient id="gkn" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#6a6e73"/><stop offset="1" stop-color="#1a1b1d"/></radialGradient><clipPath id="gscr"><rect x="90" y="40" width="920" height="443" rx="16"/></clipPath></defs>'
  +'<rect x="2" y="2" width="1096" height="596" rx="30" fill="url(#gpl)" stroke="#3a3c40" stroke-width="3"/><rect x="80" y="30" width="940" height="463" rx="22" fill="#000" stroke="#44474b" stroke-width="2"/>'
  +T(550,16,'CAR  PFD',13,'#80868c')
- +'<svg x="90" y="40" width="920" height="443" viewBox="-560 -270 1120 540" preserveAspectRatio="xMidYMid meet" clip-path="url(#gscr)">'+h+'</svg>'
+ +'<g clip-path="url(#gscr)"><svg x="90" y="40" width="920" height="443" viewBox="-560 -270 1120 540" preserveAspectRatio="xMidYMid meet">'+h+'</svg></g>'
  +'<path d="M90 40 H1010 V200 Q550 260 90 170Z" fill="#fff" fill-opacity=".05" clip-path="url(#gscr)"/>'
  +kn(44,150,'gkm','M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4')+kn(1056,150,'gkr','M4 12a8 8 0 1 0 3-6.2M4 4v4h4')
  +'<circle cx="44" cy="250" r="14" fill="url(#gkn)" stroke="#000"/><circle cx="1056" cy="250" r="14" fill="url(#gkn)" stroke="#000"/>'
