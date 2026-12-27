@@ -55,7 +55,7 @@ button:active{background:#444}
 (function(){
 const $=id=>document.getElementById(id), D=Math.PI/180;
 let off={p:0,r:0},cur={p:0,r:0},sm={p:0,r:0},rollSign=1,mph=false;
-let hdgT=null,hdg=0,spd=0,altM=null,vsMs=0,vsS=0,yawRate=0,latG=0,sTurn=0,sBall=0,U=[0,1,0],R={};
+let hdgT=null,hdg=0,spd=0,altM=null,vsMs=0,vsS=0,U=[0,1,0],R={};
 try{const s=JSON.parse(localStorage.getItem('pfd2')||'{}');if(s.off)off=s.off;if(s.mph)mph=s.mph;if(s.rs)rollSign=s.rs}catch(e){}
 const save=()=>{try{localStorage.setItem('pfd2',JSON.stringify({off,mph,rs:rollSign}))}catch(e){}};
 
@@ -89,10 +89,11 @@ function build(){
  h+=tx(0,-30,'ALT',9)+tx(0,32,mph?'FT':'M',9,'#ffd23f')+`<text id="ald" x="0" y="48" font-size="13" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Arial">---</text>`;
  h+=`<g id="ah2"><path d="M-6 0 L0 -50 L6 0Z" fill="#fff"/></g><g id="ah1"><path d="M-3 14 L-2 0 L0 -84 L2 0 L3 14Z" fill="#fff"/></g><circle r="6" fill="#ccc"/>`;
  $('d3').innerHTML=dial(h);
- // 4 turn coordinator
- h=`<circle r="92" fill="#25272a"/><g id="tcp"><path d="M-62 0 H62" stroke="#fff" stroke-width="6"/><path d="M0 -6 V-24 M-14 -24 H14" stroke="#fff" stroke-width="5"/><circle r="9" fill="#fff"/></g>`;
- h+=`<path d="M-80 21 h12 M68 21 h12" stroke="#fff" stroke-width="3"/>`+tx(-70,8,'L',11)+tx(70,8,'R',11)+tx(0,40,'TURN COORDINATOR',7)+tx(0,50,'2 MIN',8);
- h+=`<path d="M-55 62 Q0 78 55 62 L55 80 Q0 96 -55 80 Z" fill="#101010" stroke="#777"/><path d="M-9 66 v22 M9 66 v22" stroke="#fff" stroke-width="1.5"/><circle id="ball" r="8" cx="0" cy="79" fill="#e6e6e6"/>`;
+ // 4 aviation clock
+ h='';for(let i=0;i<60;i++){const m=i%5===0;h+=tk(i*6,90,m?76:84,m?3.2:1.2)}
+ for(let i=1;i<=12;i++)h+=tp(i*30,62,i,22,'#fff','700');
+ h+=tx(0,-28,'CLOCK',8,'#ffd23f')+`<text id="cd" x="0" y="36" font-size="12" fill="#ffd23f" text-anchor="middle" dominant-baseline="central" font-family="Arial">--:--:--</text>`;
+ h+=`<g id="ch"><path d="M-5.5 10 L-4 0 L0 -46 L4 0 L5.5 10Z" fill="#fff"/></g><g id="cm"><path d="M-4 12 L-2.8 0 L0 -76 L2.8 0 L4 12Z" fill="#fff"/></g><g id="cs"><path d="M0 26 V-82" stroke="#ff9f1c" stroke-width="2"/><rect x="-3" y="14" width="6" height="12" fill="#ff9f1c"/><circle cy="-66" r="4" fill="none" stroke="#ff9f1c" stroke-width="2"/></g><circle r="5" fill="#ccc"/>`;
  $('d4').innerHTML=dial(h);
  // 5 heading
  h='<g id="hic">';for(let a=0;a<360;a+=5){const m=a%10===0;h+=tk(a,90,m?78:84,m?2:1)}
@@ -109,8 +110,8 @@ function build(){
  h+=tx(-62,-22,'UP',9)+tx(-62,24,'DN',9)+tx(18,-30,'VERTICAL SPEED',7)+tx(18,-20,mph?'1000 FT PER MIN':'M/S',7);
  h+=`<g id="vsn"><path d="M-3 14 L-2 0 L0 -80 L2 0 L3 14Z" fill="#fff"/></g><circle r="6" fill="#ccc"/>`;
  $('d6').innerHTML=dial(h);
- ['asn','asd','hz','rl','ah1','ah2','ald','tcp','ball','hic','hid','vsn'].forEach(k=>R[k]=$(k));
- ['asn','ah1','ah2','vsn','tcp'].forEach(k=>{const g=R[k],w=document.createElementNS('http://www.w3.org/2000/svg','g');w.setAttribute('filter','url(#ns)');g.parentNode.insertBefore(w,g);w.appendChild(g)});
+ ['asn','asd','hz','rl','ah1','ah2','ald','ch','cm','cs','cd','hic','hid','vsn'].forEach(k=>R[k]=$(k));
+ ['asn','ah1','ah2','vsn','ch','cm','cs'].forEach(k=>{const g=R[k],w=document.createElementNS('http://www.w3.org/2000/svg','g');w.setAttribute('filter','url(#ns)');g.parentNode.insertBefore(w,g);w.appendChild(g)});
  $('unit').textContent=mph?'mph / ft':'km/h / m';
 }
 
@@ -125,11 +126,9 @@ function render(){
  R.ah1.setAttribute('transform',`rotate(${360*(((al%1000)+1000)%1000)/1000})`);
  R.ah2.setAttribute('transform',`rotate(${360*(((al%10000)+10000)%10000)/10000})`);
  R.ald.textContent=altM==null?'---':Math.round(al);
- sTurn+=(yawRate-sTurn)*.15;sBall+=(latG-sBall)*.15;
- const tilt=Math.max(-30,Math.min(30,sTurn/3*20*rollSign));
- R.tcp.setAttribute('transform',`rotate(${tilt})`);
- const bx=Math.max(-46,Math.min(46,-sBall/.3*40));
- R.ball.setAttribute('cx',bx);R.ball.setAttribute('cy',71+8*(1-(bx/55)**2));
+ const n=new Date(),sc=n.getSeconds()+n.getMilliseconds()/1000,mn=n.getMinutes()+sc/60,hr=(n.getHours()%12)+mn/60,z=v=>String(v).padStart(2,'0');
+ R.ch.setAttribute('transform',`rotate(${hr*30})`);R.cm.setAttribute('transform',`rotate(${mn*6})`);R.cs.setAttribute('transform',`rotate(${sc*6})`);
+ R.cd.textContent=z(n.getHours())+':'+z(n.getMinutes())+':'+z(n.getSeconds());
  if(hdgT!=null){const d=((hdgT-hdg+540)%360)-180;hdg=(hdg+d*.2+360)%360}
  R.hic.setAttribute('transform',`rotate(${-hdg})`);
  R.hid.textContent=hdgT==null?'---':String(Math.round(hdg)%360).padStart(3,'0')+'°';
@@ -148,12 +147,6 @@ function onOri(e){
  cur.r=Math.asin(Math.max(-1,Math.min(1,U[0]*rt[0]+U[1]*rt[1])))/D;
  if(e.webkitCompassHeading!=null)hdgT=e.webkitCompassHeading;
 }
-function onMot(e){
- const rr=e.rotationRate,a=e.acceleration;
- const ang=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0),t=ang*D;
- if(rr&&rr.alpha!=null){yawRate=-((rr.beta||0)*U[0]+(rr.gamma||0)*U[1]+(rr.alpha||0)*U[2])}
- if(a&&a.x!=null){latG=(a.x*Math.cos(t)-a.y*Math.sin(t))/9.81}
-}
 let lastA=null,lastT=0;
 function onPos(p){
  const c=p.coords;
@@ -171,11 +164,9 @@ async function start(){
  try{
   const rq=[];
   if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)rq.push(DeviceOrientationEvent.requestPermission());
-  if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)rq.push(DeviceMotionEvent.requestPermission());
   const res=await Promise.all(rq);
   if(res.some(x=>x!=='granted')){m.textContent='未允許動作感應器。請到 設定 > Safari > 動作與方向取用權 開啟。';return}
   window.addEventListener('deviceorientation',onOri,true);
-  window.addEventListener('devicemotion',onMot,true);
   if(navigator.geolocation)navigator.geolocation.watchPosition(onPos,er=>{m.textContent='定位失敗：'+er.message},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
   const wl=async()=>{try{await navigator.wakeLock.request('screen')}catch(e){}};wl();
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wl()});
