@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Six Pack Car Gauges</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #3a3d42;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    color: #f8fafc;
+  }
+  .panel {
+    width: 100vw; height: 100vh;
+    padding: 48px 14px 14px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 12px;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(255,255,255,0.06), transparent 50%),
+      repeating-linear-gradient(45deg, rgba(255,255,255,0.015) 0 2px, transparent 2px 6px),
+      #4a4d52;
+  }
+  @media (orientation: portrait) {
+    .panel {
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+    }
+  }
+  .gauge-wrap {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; min-height: 0;
+  }
+  canvas.gauge {
+    width: 100%; height: 100%;
+    max-width: 340px; max-height: 340px;
+    aspect-ratio: 1 / 1;
+  }
+  .top-bar {
+    position: fixed; top: 8px; left: 10px; right: 10px; z-index: 10;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .status {
+    background: rgba(15,23,42,0.85); border: 1px solid rgba(255,255,255,0.2);
+    padding: 6px 10px; border-radius: 8px; font-size: 12px;
+  }
+  .controls { display: flex; gap: 6px; }
+  button.btn {
+    background: rgba(15,23,42,0.9); color: #f8fafc;
+    border: 1px solid rgba(255,255,255,0.28);
+    padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    cursor: pointer;
+  }
+  .overlay {
+    position: fixed; inset: 0; z-index: 20;
+    background: rgba(15,23,42,0.94);
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    padding: 24px; text-align: center; gap: 14px;
+  }
+  .overlay h1 { font-size: 24px; letter-spacing: 1px; }
+  .overlay p { max-width: 440px; color: #cbd5e1; font-size: 14px; line-height: 1.5; }
+  .start-btn {
+    background: #f59e0b; color: #111827; border: none;
+    padding: 13px 26px; border-radius: 10px; font-size: 16px; font-weight: 800;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="status" id="status">GPS: 等待中 | GYRO: 未啟動</div>
+  <div class="controls">
+    <button class="btn" id="unitBtn">km/h</button>
+    <button class="btn" id="zeroBtn">水平歸零</button>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="gauge-wrap"><canvas class="gauge" id="gSpeed"></canvas></div>
+  <div class="gauge-wrap"><canvas class="gauge" id="gAtt"></canvas></div>
+  <div class="gauge-wrap"><canvas class="gauge" id="gAlt"></canvas></div>
+  <div class="gauge-wrap"><canvas class="gauge" id="gTurn"></canvas></div>
+  <div class="gauge-wrap"><canvas class="gauge" id="gHdg"></canvas></div>
+  <div class="gauge-wrap"><canvas class="gauge" id="gVsi"></canvas></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <h1>SIX PACK 飛機儀錶板</h1>
+  <p>
+    模擬經典六件套圓錶：<b>速度</b>、<b>地平線/上下角</b>、<b>高度</b>、<b>轉彎協調</b>、<b>航向</b>、<b>升降速率</b>。<br/>
+    固定好 iPhone 車架後撳下面按鈕授權 GPS 與陀螺儀。
+  </p>
+  <button class="start-btn" id="startBtn">啟動儀錶板</button>
+</div>
+
+<script>
+const state = {
+  speedKmh: 0,
+  altM: null,
+  heading: 0,
+  pitch: 0,
+  roll: 0,
+  turnRate: 0,
+  vsiMpm: 0,
+  useMph: false,
+  zeroPitch: 0,
+  zeroRoll: 0,
+  rawPitch: 0,
+  rawRoll: 0,
+  lastAlt: null,
+  lastAltTime: null,
+  gpsOk: false,
+  gyroOk: false
+};
+
+const canvases = {
+  speed: document.getElementById('gSpeed'),
+  att: document.getElementById('gAtt'),
+  alt: document.getElementById('gAlt'),
+  turn: document.getElementById('gTurn'),
+  hdg: document.getElementById('gHdg'),
+  vsi: document.getElementById('gVsi')
+};
+
+function setupCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  Object.values(canvases).forEach(c => {
+    const rect = c.getBoundingClientRect();
+    const size = Math.max(120, Math.min(rect.width, rect.height));
+    c.width = size * dpr;
+    c.height = size * dpr;
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c._size = size;
+  });
+}
+window.addEventListener('resize', setupCanvases);
+setupCanvases();
+
+function updateStatus() {
+  document.getElementById('status').textContent =
+    `GPS: ${state.gpsOk ? 'OK' : '等待中'} | GYRO: ${state.gyroOk ? 'OK' : '未啟動'}`;
+}
+
+document.getElementById('unitBtn').onclick = (e) => {
+  state.useMph = !state.useMph;
+  e.target.textContent = state.useMph ? 'mph' : 'km/h';
+};
+document.getElementById('zeroBtn').onclick = () => {
+  state.zeroPitch = state.rawPitch;
+  state.zeroRoll = state.rawRoll;
+};
+
+function drawBezel(ctx, r, label) {
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#181a1f'; ctx.fill();
+  ctx.lineWidth = r * 0.08; ctx.strokeStyle = '#2c3038'; ctx.stroke();
+
+  // 四角螺絲
+  const s = r * 0.88;
+  [[ -s, -s ], [ s, -s ], [ -s, s ], [ s, s ]].forEach(([x, y]) => {
+    ctx.beginPath(); ctx.arc(x, y, r * 0.045, 0, Math.PI * 2);
+    ctx.fillStyle = '#525760'; ctx.fill();
+  });
+
+  if (label) {
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = `bold ${Math.max(9, r * 0.11)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.fillText(label, 0, -r * 0.42);
+  }
+  ctx.restore();
+}
+
+function drawSpeed() {
+  const c = canvases.speed, ctx = c.getContext('2d'), s = c._size, r = s * 0.46;
+  ctx.clearRect(0, 0, s, s); ctx.save(); ctx.translate(s/2, s/2);
+  drawBezel(ctx, r, state.useMph ? 'MPH' : 'KM/H');
+
+  const maxV = state.useMph ? 140 : 220;
+  const val = Math.min(maxV, Math.max(0, state.useMph ? state.speedKmh * 0.621371 : state.speedKmh));
+  const startA = Math.PI * 0.75, sweep = Math.PI * 1.5;
+
+  for (let v = 0; v <= maxV; v += 20) {
+    const a = startA + (v / maxV) * sweep;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a)*r*0.72, Math.sin(a)*r*0.72);
+    ctx.lineTo(Math.cos(a)*r*0.86, Math.sin(a)*r*0.86);
+    ctx.strokeStyle = v >= maxV * 0.75 ? '#ef4444' : '#22c55e';
+    ctx.lineWidth = 2; ctx.stroke();
+    if (v % 40 === 0) {
+      ctx.fillStyle = '#f8fafc'; ctx.font = `bold ${r*0.12}px monospace`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(v, Math.cos(a)*r*0.56, Math.sin(a)*r*0.56);
+    }
+  }
+  const na = startA + (val / maxV) * sweep;
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(na)*r*0.78, Math.sin(na)*r*0.78);
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3.5; ctx.stroke();
+  ctx.fillStyle = '#f59e0b'; ctx.font = `bold ${r*0.17}px monospace`;
+  ctx.textAlign = 'center'; ctx.fillText(Math.round(val), 0, r*0.35);
+  ctx.restore();
+}
+
+function drawAttitude() {
+  const c = canvases.att, ctx = c.getContext('2d'), s = c._size, r = s * 0.46;
+  ctx.clearRect(0, 0, s, s); ctx.save(); ctx.translate(s/2, s/2);
+  drawBezel(ctx, r, '');
+
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, r*0.84, 0, Math.PI*2); ctx.clip();
+  ctx.rotate((-state.roll * Math.PI) / 180);
+  const py = state.pitch * (r * 0.022);
+  ctx.fillStyle = '#2563eb'; ctx.fillRect(-r*2, -r*2 + py, r*4, r*2);
+  ctx.fillStyle = '#78350f'; ctx.fillRect(-r*2, py, r*4, r*2);
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(-r*2, py); ctx.lineTo(r*2, py); ctx.stroke();
+  for (let d = -20; d <= 20; d += 10) {
+    if (!d) continue;
+    const y = py - d * (r * 0.022);
+    ctx.beginPath(); ctx.moveTo(-r*0.22, y); ctx.lineTo(r*0.22, y); ctx.stroke();
+  }
+  ctx.restore();
+
+  // 中心飛機準星
+  ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-r*0.42, 0); ctx.lineTo(-r*0.14, 0);
+  ctx.moveTo(r*0.14, 0); ctx.lineTo(r*0.42, 0);
+  ctx.moveTo(0, 0); ctx.lineTo(0, r*0.14);
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc'; ctx.font = `bold ${r*0.11}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.fillText(`PITCH ${state.pitch >= 0 ? '+' : ''}${state.pitch.toFixed(0)}°`, 0, r*0.72);
+  ctx.restore();
+}
+
+function drawAlt() {
+  const c = canvases.alt, ctx = c.getContext('2d'), s = c._size, r = s * 0.46;
+  ctx.clearRect(0, 0, s, s); ctx.save(); ctx.translate(s/2, s/2);
+  drawBezel(ctx, r, 'ALT (m)');
+
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a)*r*0.72, Math.sin(a)*r*0.72); ctx.lineTo(Math.cos(a)*r*0.86, Math.sin(a)*r*0.86); ctx.stroke();
+    ctx.fillStyle = '#f8fafc'; ctx.font = `bold ${r*0.14}px monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(i, Math.cos(a)*r*0.56, Math.sin(a)*r*0.56);
+  }
+  const alt = state.altM ?? 0;
+  const ha = ((alt % 1000) / 1000) * Math.PI * 2 - Math.PI / 2;
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(ha)*r*0.76, Math.sin(ha)*r*0.76);
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3.5; ctx.stroke();
+  ctx.fillStyle = '#38bdf8'; ctx.font = `bold ${r*0.17}px monospace`;
+  ctx.fillText(state.altM != null ? `${Math.round(alt)}m` : '--m', 0, r*0.26);
+  ctx.restore();
+}
+
+function drawTurn() {
+  const c = canvases.turn, ctx = c.getContext('2d'), s = c._size, r = s * 0.46;
+  ctx.clearRect(0, 0, s, s); ctx.save(); ctx.translate(s/2, s/2);
+  drawBezel(ctx, r, 'TURN');
+
+  const angle = Math.max(-0.45, Math.min(0.45, state.turnRate * 0.02));
+  ctx.save(); ctx.rotate(angle);
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-r*0.55, 0); ctx.lineTo(r*0.55, 0); ctx.moveTo(0, -r*0.18); ctx.lineTo(0, r*0.22); ctx.stroke();
+  ctx.restore();
+
+  // 底部側滑球
+  ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 2;
+  ctx.strokeRect(-r*0.35, r*0.42, r*0.7, r*0.18);
+  const bx = Math.max(-r*0.28, Math.min(r*0.28, -state.roll * r * 0.012));
+  ctx.beginPath(); ctx.arc(bx, r*0.51, r*0.07, 0, Math.PI*2);
+  ctx.fillStyle = '#f8fafc'; ctx.fill();
+  ctx.restore();
+}
+
+function drawHeading() {
+  const c = canvases.hdg, ctx = c.getContext('2d'), s = c._size, r = s * 0.46;
+  ctx.clearRect(0, 0, s, s); ctx.save(); ctx.translate(s/2, s/2);
+  drawBezel(ctx, r, '');
+
+  ctx.save(); ctx.rotate((-state.heading * Math.PI) / 180);
+  const dirs = { 0:'N', 90:'E', 180:'S', 270:'W' };
+  for (let d = 0; d < 360; d += 30) {
+    const a = (d * Math.PI) / 180 - Math.PI / 2;
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = d % 90 === 0 ? 3 : 1.5;
+    ctx.beginPath(); ctx.moveTo(Math.cos(a)*r*0.7, Math.sin(a)*r*0.7); ctx.lineTo(Math.cos(a)*r*0.85, Math.sin(a)*r*0.85); ctx.stroke();
+    ctx.fillStyle = d % 90 === 0 ? '#facc15' : '#e2e8f0';
+    ctx.font = `bold ${r*0.13}px monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(dirs[d] || (d/10), Math.cos(a)*r*0.54, Math.sin(a)*r*0.54);
+  }
+  ctx.restore();
+
+  // 中心飛機標誌
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(0, -r*0.26); ctx.lineTo(0, r*0.24); ctx.moveTo(-r*0.22, -r*0.04); ctx.lineTo(r*0.22, -r*0.04); ctx.stroke();
+  ctx.restore();
+}
+
+function drawVsi() {
+  const c = canvases.vsi, ctx = c.getContext('2d'), s = c._size, r = s * 0.46;
+  ctx.clearRect(0, 0, s, s); ctx.save(); ctx.translate(s/2, s/2);
+  drawBezel(ctx, r, 'VSI m/m');
+
+  const maxV = 300;
+  const v = Math.max(-maxV, Math.min(maxV, state.vsiMpm));
+  const a = (v / maxV) * Math.PI * 0.85;
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*r*0.76, Math.sin(a)*r*0.76);
+  ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3.5; ctx.stroke();
+  ctx.fillStyle = '#34d399'; ctx.font = `bold ${r*0.16}px monospace`; ctx.textAlign = 'center';
+  ctx.fillText(`${v >= 0 ? '+' : ''}${Math.round(v)}`, 0, r*0.36);
+  ctx.restore();
+}
+
+function loop() {
+  drawSpeed(); drawAttitude(); drawAlt(); drawTurn(); drawHeading(); drawVsi();
+  requestAnimationFrame(loop);
+}
+loop();
+
+function startGPS() {
+  if (!('geolocation' in navigator)) return;
+  navigator.geolocation.watchPosition((pos) => {
+    const { speed, altitude, heading } = pos.coords;
+    state.gpsOk = true;
+    state.speedKmh = speed != null ? Math.max(0, speed * 3.6) : 0;
+    if (heading != null && !Number.isNaN(heading)) {
+      const delta = ((heading - state.heading + 540) % 360) - 180;
+      state.turnRate = delta;
+      state.heading = heading;
+    }
+    if (altitude != null) {
+      const now = Date.now();
+      if (state.lastAlt != null && state.lastAltTime != null) {
+        const dtMin = (now - state.lastAltTime) / 60000;
+        if (dtMin > 0.02) state.vsiMpm = (altitude - state.lastAlt) / dtMin;
+      }
+      state.lastAlt = altitude;
+      state.lastAltTime = now;
+      state.altM = altitude;
+    }
+    updateStatus();
+  }, updateStatus, { enableHighAccuracy: true, maximumAge: 500, timeout: 10000 });
+}
+
+document.getElementById('startBtn').onclick = async () => {
+  try {
+    if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+      await DeviceOrientationEvent.requestPermission();
+    }
+    window.addEventListener('deviceorientation', (e) => {
+      state.gyroOk = true;
+      state.rawPitch = e.beta ?? 0;
+      state.rawRoll = e.gamma ?? 0;
+      state.pitch = state.rawPitch - state.zeroPitch;
+      state.roll = state.rawRoll - state.zeroRoll;
+      updateStatus();
+    }, true);
+    if ('wakeLock' in navigator) {
+      try { await navigator.wakeLock.request('screen'); } catch (_) {}
+    }
+    startGPS();
+    document.getElementById('overlay').style.display = 'none';
+  } catch (_) {
+    alert('請確保以 HTTPS 網址開啟，並允許動作與方向權限。');
+  }
+};
+</script>
+</body>
+</html>
