@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>車載飛機儀錶板</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="飛機儀錶">
+<meta name="theme-color" content="#6f7276">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;margin:0;overflow:hidden;background:#6f7276;font-family:system-ui,-apple-system,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");background-color:#7b7e82}
+#panel{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:1.5vmin;padding:1.5vmin}
+.d{min-width:0;min-height:0;display:flex}
+.d svg{width:100%;height:100%;filter:drop-shadow(0 6px 7px rgba(0,0,0,.6))}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(120% 90% at 25% 8%,rgba(255,255,255,.2),rgba(0,0,0,.5) 100%)}
+#bar{display:flex;gap:8px;justify-content:center;padding:4px 8px 6px}
+button{background:#2a2d30;color:#eee;border:1px solid #111;border-radius:8px;padding:8px 14px;font:inherit;font-size:14px}
+button:active{background:#444}
+#start{position:fixed;inset:0;background:#15171a;color:#eee;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:9;text-align:center;padding:24px}
+#start h1{margin:0;font-size:26px}#start p{color:#a8b0b6;max-width:30em;line-height:1.6;margin:0}
+#start button{background:#ffd23f;color:#000;border:0;font-weight:700;font-size:20px;padding:14px 36px}
+#msg{color:#ff7a59;min-height:1.2em}
+@media (orientation:portrait){#panel{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<linearGradient id="bz" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a7d82"/><stop offset=".45" stop-color="#18191b"/><stop offset="1" stop-color="#55585d"/></linearGradient>
+<linearGradient id="bz2" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#5a5d61"/><stop offset=".5" stop-color="#1e2022"/><stop offset="1" stop-color="#43464a"/></linearGradient>
+<radialGradient id="fc" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1d1e21"/><stop offset="1" stop-color="#050505"/></radialGradient>
+<radialGradient id="vg" cx=".5" cy=".5" r=".5"><stop offset=".7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<radialGradient id="sc" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#9a9da2"/><stop offset="1" stop-color="#26282b"/></radialGradient>
+<linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="-120" x2="0" y2="0"><stop offset="0" stop-color="#1c64b0"/><stop offset="1" stop-color="#86cdf7"/></linearGradient>
+<linearGradient id="gnd" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="120"><stop offset="0" stop-color="#b07a3e"/><stop offset="1" stop-color="#46290f"/></linearGradient>
+<filter id="ns" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="2" dy="4" stdDeviation="2.2" flood-color="#000" flood-opacity=".65"/></filter>
+</defs></svg>
+<div id="start">
+ <h1>車載飛機儀錶板</h1>
+ <p>把 iPhone 固定喺車上，螢幕朝向司機。撳「開始」後允許動作感應器同定位。首次請停喺平地，再撳「歸零」。</p>
+ <button id="go">開始</button><div id="msg"></div>
+</div>
+<div id="panel">
+ <div class="d" id="d1"></div><div class="d" id="d2"></div><div class="d" id="d3"></div>
+ <div class="d" id="d4"></div><div class="d" id="d5"></div><div class="d" id="d6"></div>
+</div>
+<div id="bar"><button id="zero">歸零</button><button id="unit">單位</button><button id="inv">反轉橫滾</button></div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id), D=Math.PI/180;
+let off={p:0,r:0},cur={p:0,r:0},sm={p:0,r:0},rollSign=1,mph=false;
+let hdgT=null,hdg=0,spd=0,altM=null,vsMs=0,vsS=0,yawRate=0,latG=0,sTurn=0,sBall=0,U=[0,1,0],R={};
+try{const s=JSON.parse(localStorage.getItem('pfd2')||'{}');if(s.off)off=s.off;if(s.mph)mph=s.mph;if(s.rs)rollSign=s.rs}catch(e){}
+const save=()=>{try{localStorage.setItem('pfd2',JSON.stringify({off,mph,rs:rollSign}))}catch(e){}};
+
+const P=(a,r)=>[r*Math.sin(a*D),-r*Math.cos(a*D)];
+const tk=(a,r1,r2,w,c='#fff')=>`<line x1="0" y1="${-r1}" x2="0" y2="${-r2}" transform="rotate(${a})" stroke="${c}" stroke-width="${w}"/>`;
+const tx=(x,y,s,z,c='#fff',w='400')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" font-weight="${w}" text-anchor="middle" dominant-baseline="central" font-family="Arial Narrow,Arial,sans-serif">${s}</text>`;
+const tp=(a,r,s,z,c,w)=>{const [x,y]=P(a,r);return tx(x.toFixed(1),y.toFixed(1),s,z,c,w)};
+const arc=(r,a0,a1,c,w)=>{const [x0,y0]=P(a0,r),[x1,y1]=P(a1,r);return `<path d="M${x0} ${y0} A${r} ${r} 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}" fill="none" stroke="${c}" stroke-width="${w}"/>`};
+const scr=(x,y)=>`<circle cx="${x}" cy="${y}" r="5" fill="url(#sc)" stroke="#111"/><path d="M-3.2 0H3.2" transform="translate(${x} ${y}) rotate(${(x*7+y*3)%90})" stroke="#111" stroke-width="1.3"/>`;
+const dial=(i)=>`<svg viewBox="-110 -110 220 220"><circle r="104" fill="url(#bz)"/><circle r="100" fill="url(#bz2)" stroke="#000" stroke-width="1.5"/><circle r="94" fill="#000"/>${[[-1,-1],[1,-1],[-1,1],[1,1]].map(([x,y])=>scr(x*104,y*104)).join('')}<circle r="92" fill="url(#fc)"/>${i}<circle r="92" fill="url(#vg)"/><path d="M-80 -38 A88 88 0 0 1 80 -38 Q0 -78 -80 -38Z" fill="url(#gl)"/><circle r="92" fill="none" stroke="#fff" stroke-opacity=".12"/></svg>`;
+
+function build(){
+ // 1 airspeed
+ const mx=mph?120:200, an=v=>-135+270*v/mx; let h='';
+ h+=arc(94,an(mx*.1),an(mx*.55),'#2fb344',4)+arc(94,an(mx*.55),an(mx*.65),'#ffd23f',4)+tk(an(mx*.65),98,86,3,'#e5342c');
+ for(let v=0;v<=mx;v+=5){const m=v%10===0;h+=tk(an(v),90,m?78:84,m?2:1)}
+ for(let v=20;v<=mx;v+=20)h+=tp(an(v),62,v,14);
+ h+=tx(0,24,'AIRSPEED',8,'#ffd23f')+tx(0,35,mph?'MPH':'KM/H',8,'#ffd23f')+`<text id="asd" x="0" y="52" font-size="14" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Arial">0</text>`;
+ h+=`<g id="asn"><path d="M-3 14 L-2 0 L0 -80 L2 0 L3 14Z" fill="#fff"/></g><circle r="6" fill="#ddd"/>`;
+ $('d1').innerHTML=dial(h);
+ // 2 attitude
+ const K=2.4; h='<defs><clipPath id="cl"><circle r="82"/></clipPath></defs><g clip-path="url(#cl)"><g id="hz"><rect x="-300" y="-300" width="600" height="300" fill="url(#sky)"/><rect x="-300" y="0" width="600" height="300" fill="url(#gnd)"/><line x1="-300" x2="300" y1="0" y2="0" stroke="#fff" stroke-width="1.5"/>';
+ for(let a=-30;a<=30;a+=5){if(!a)continue;const y=-a*K,w=a%10?7:15;h+=`<line x1="${-w}" x2="${w}" y1="${y}" y2="${y}" stroke="#fff" stroke-width="1"/>`;if(a%10===0)h+=tx(w+9,y,Math.abs(a),7)+tx(-w-9,y,Math.abs(a),7)}
+ h+='</g></g><g id="rl">';
+ [-60,-45,-30,-20,-10,0,10,20,30,45,60].forEach(a=>h+=tk(a,84,a%30===0?96:91,2));
+ h+=arc(86,-60,60,'#fff',1)+'</g><polygon points="0,-83 -6,-95 6,-95" fill="#ffd23f"/><path d="M-62 0 H-26 V10 M62 0 H26 V10" stroke="#ffd23f" stroke-width="5" fill="none" stroke-linejoin="round"/><rect x="-4" y="-4" width="8" height="8" fill="#ffd23f"/>';
+ $('d2').innerHTML=dial(h);
+ // 3 altimeter
+ h='';for(let i=0;i<50;i++){const m=i%5===0;h+=tk(i*7.2,90,m?78:84,m?2.5:1)}
+ for(let i=0;i<10;i++)h+=tp(i*36,64,i,22,'#fff','700');
+ h+=tx(0,-30,'ALT',9)+tx(0,32,mph?'FT':'M',9,'#ffd23f')+`<text id="ald" x="0" y="48" font-size="13" fill="#fff" text-anchor="middle" dominant-baseline="central" font-family="Arial">---</text>`;
+ h+=`<g id="ah2"><path d="M-6 0 L0 -50 L6 0Z" fill="#fff"/></g><g id="ah1"><path d="M-3 14 L-2 0 L0 -84 L2 0 L3 14Z" fill="#fff"/></g><circle r="6" fill="#ccc"/>`;
+ $('d3').innerHTML=dial(h);
+ // 4 turn coordinator
+ h=`<circle r="92" fill="#25272a"/><g id="tcp"><path d="M-62 0 H62" stroke="#fff" stroke-width="6"/><path d="M0 -6 V-24 M-14 -24 H14" stroke="#fff" stroke-width="5"/><circle r="9" fill="#fff"/></g>`;
+ h+=`<path d="M-80 21 h12 M68 21 h12" stroke="#fff" stroke-width="3"/>`+tx(-70,8,'L',11)+tx(70,8,'R',11)+tx(0,40,'TURN COORDINATOR',7)+tx(0,50,'2 MIN',8);
+ h+=`<path d="M-55 62 Q0 78 55 62 L55 80 Q0 96 -55 80 Z" fill="#101010" stroke="#777"/><path d="M-9 66 v22 M9 66 v22" stroke="#fff" stroke-width="1.5"/><circle id="ball" r="8" cx="0" cy="79" fill="#e6e6e6"/>`;
+ $('d4').innerHTML=dial(h);
+ // 5 heading
+ h='<g id="hic">';for(let a=0;a<360;a+=5){const m=a%10===0;h+=tk(a,90,m?78:84,m?2:1)}
+ const L={0:'N',30:'3',60:'6',90:'E',120:'12',150:'15',180:'S',210:'21',240:'24',270:'W',300:'30',330:'33'};
+ for(let a=0;a<360;a+=30)h+=`<g transform="rotate(${a})">${tx(0,-66,L[a],a%90?15:19,'#fff','700')}</g>`;
+ h+='</g><path d="M0 -32 L4 -12 L32 6 L32 13 L4 7 L3 24 L13 31 L13 35 L0 32 L-13 35 L-13 31 L-3 24 L-4 7 L-32 13 L-32 6 L-4 -12Z" fill="#fff"/><path d="M0 -95 V-80" stroke="#ffd23f" stroke-width="4"/>';
+ h+=`<text id="hid" x="0" y="58" font-size="12" fill="#ffd23f" text-anchor="middle" font-family="Arial">---</text>`;
+ $('d5').innerHTML=dial(h);
+ // 6 vertical speed
+ const vm=mph?2:5, va=v=>270+v/vm*165; h='';
+ const st=mph?.1:.25;
+ for(let v=-vm;v<=vm+1e-6;v+=st){const m=Math.abs(v/(mph?.5:1)-Math.round(v/(mph?.5:1)))<1e-6;h+=tk(va(v),90,m?76:84,m?2:1)}
+ for(let v=(mph?.5:1);v<=vm+1e-6;v+=(mph?.5:1)){const s=mph?(v%1?'.5':v/1):v;h+=tp(va(v),63,mph&&v%1?'.5':(mph?v:v),15)+tp(va(-v),63,mph&&v%1?'.5':(mph?v:v),15)}
+ h+=tx(-62,-22,'UP',9)+tx(-62,24,'DN',9)+tx(18,-30,'VERTICAL SPEED',7)+tx(18,-20,mph?'1000 FT PER MIN':'M/S',7);
+ h+=`<g id="vsn"><path d="M-3 14 L-2 0 L0 -80 L2 0 L3 14Z" fill="#fff"/></g><circle r="6" fill="#ccc"/>`;
+ $('d6').innerHTML=dial(h);
+ ['asn','asd','hz','rl','ah1','ah2','ald','tcp','ball','hic','hid','vsn'].forEach(k=>R[k]=$(k));
+ ['asn','ah1','ah2','vsn','tcp'].forEach(k=>{const g=R[k],w=document.createElementNS('http://www.w3.org/2000/svg','g');w.setAttribute('filter','url(#ns)');g.parentNode.insertBefore(w,g);w.appendChild(g)});
+ $('unit').textContent=mph?'mph / ft':'km/h / m';
+}
+
+function render(){
+ sm.p+=(cur.p-sm.p)*.25;sm.r+=(cur.r-sm.r)*.25;
+ const p=sm.p-off.p,r=(sm.r-off.r)*rollSign;
+ R.hz.setAttribute('transform',`rotate(${-r}) translate(0 ${p*2.4})`);
+ R.rl.setAttribute('transform',`rotate(${-r})`);
+ const mx=mph?120:200,sv=spd*(mph?.621371:1);
+ R.asn.setAttribute('transform',`rotate(${-135+270*Math.min(sv,mx)/mx})`);R.asd.textContent=Math.round(sv);
+ const al=altM==null?0:altM*(mph?3.28084:1);
+ R.ah1.setAttribute('transform',`rotate(${360*(((al%1000)+1000)%1000)/1000})`);
+ R.ah2.setAttribute('transform',`rotate(${360*(((al%10000)+10000)%10000)/10000})`);
+ R.ald.textContent=altM==null?'---':Math.round(al);
+ sTurn+=(yawRate-sTurn)*.15;sBall+=(latG-sBall)*.15;
+ const tilt=Math.max(-30,Math.min(30,sTurn/3*20*rollSign));
+ R.tcp.setAttribute('transform',`rotate(${tilt})`);
+ const bx=Math.max(-46,Math.min(46,-sBall/.3*40));
+ R.ball.setAttribute('cx',bx);R.ball.setAttribute('cy',71+8*(1-(bx/55)**2));
+ if(hdgT!=null){const d=((hdgT-hdg+540)%360)-180;hdg=(hdg+d*.2+360)%360}
+ R.hic.setAttribute('transform',`rotate(${-hdg})`);
+ R.hid.textContent=hdgT==null?'---':String(Math.round(hdg)%360).padStart(3,'0')+'°';
+ vsS+=(vsMs-vsS)*.1;const vm=mph?2:5,vv=mph?vsS*196.85/1000:vsS;
+ R.vsn.setAttribute('transform',`rotate(${270+Math.max(-vm,Math.min(vm,vv))/vm*165})`);
+ requestAnimationFrame(render);
+}
+
+function onOri(e){
+ if(e.beta==null||e.gamma==null)return;
+ const b=e.beta*D,g=e.gamma*D;
+ U=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)];
+ const ang=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0),t=ang*D;
+ const rt=[Math.cos(t),-Math.sin(t),0];
+ cur.p=Math.asin(Math.max(-1,Math.min(1,-U[2])))/D;
+ cur.r=Math.asin(Math.max(-1,Math.min(1,U[0]*rt[0]+U[1]*rt[1])))/D;
+ if(e.webkitCompassHeading!=null)hdgT=e.webkitCompassHeading;
+}
+function onMot(e){
+ const rr=e.rotationRate,a=e.acceleration;
+ const ang=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0),t=ang*D;
+ if(rr&&rr.alpha!=null){yawRate=-((rr.beta||0)*U[0]+(rr.gamma||0)*U[1]+(rr.alpha||0)*U[2])}
+ if(a&&a.x!=null){latG=(a.x*Math.cos(t)-a.y*Math.sin(t))/9.81}
+}
+let lastA=null,lastT=0;
+function onPos(p){
+ const c=p.coords;
+ if(c.speed!=null&&c.speed>=0)spd=c.speed*3.6;
+ if(c.altitude!=null){altM=c.altitude;const n=p.timestamp/1000;
+  if(lastA!=null&&n>lastT)vsMs+=(((c.altitude-lastA)/(n-lastT))-vsMs)*.3;lastA=c.altitude;lastT=n}
+ if(hdgT==null&&c.heading!=null&&c.speed>1)hdgT=c.heading;
+}
+$('unit').onclick=()=>{mph=!mph;save();build()};
+$('zero').onclick=()=>{off={p:cur.p,r:cur.r};save()};
+$('inv').onclick=()=>{rollSign*=-1;save()};
+
+async function start(){
+ const m=$('msg');m.textContent='';
+ try{
+  const rq=[];
+  if(typeof DeviceOrientationEvent!=='undefined'&&DeviceOrientationEvent.requestPermission)rq.push(DeviceOrientationEvent.requestPermission());
+  if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission)rq.push(DeviceMotionEvent.requestPermission());
+  const res=await Promise.all(rq);
+  if(res.some(x=>x!=='granted')){m.textContent='未允許動作感應器。請到 設定 > Safari > 動作與方向取用權 開啟。';return}
+  window.addEventListener('deviceorientation',onOri,true);
+  window.addEventListener('devicemotion',onMot,true);
+  if(navigator.geolocation)navigator.geolocation.watchPosition(onPos,er=>{m.textContent='定位失敗：'+er.message},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  const wl=async()=>{try{await navigator.wakeLock.request('screen')}catch(e){}};wl();
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wl()});
+  $('start').style.display='none';
+  requestAnimationFrame(render);
+ }catch(e){m.textContent='無法啟動：'+e.message+'（需要 HTTPS 網址，例如 GitHub Pages）'}
+}
+build();
+$('go').onclick=start;
+})();
+</script>
+</body>
+</html>
